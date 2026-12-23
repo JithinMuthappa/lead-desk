@@ -29,6 +29,51 @@ test('enquiry form rejects a missing email', async () => {
   await t.close();
 });
 
+test('same enquiry submission ID creates one lead and sends one email', async () => {
+  const t = await startTestServer();
+  const body = { name: 'Duplicate', email: 'duplicate@mail.example', message: 'Hello', submission_id: 'sub-123' };
+  const first = await t.request('/api/leads', { method: 'POST', body });
+  const second = await t.request('/api/leads', { method: 'POST', body });
+
+  assert.equal(first.status, 201);
+  assert.equal(second.status, 200);
+  assert.equal(second.body.duplicate, true);
+  assert.equal(t.db.prepare('SELECT COUNT(*) AS n FROM leads').get().n, 1);
+  assert.equal(t.db.prepare('SELECT COUNT(*) AS n FROM outbox').get().n, 1);
+  await t.close();
+});
+
+test('simultaneous submissions create one lead', async () => {
+  const t = await startTestServer();
+  const body = { name: 'Concurrent', email: 'concurrent@mail.example', message: 'Hello', submission_id: 'sub-race' };
+  const responses = await Promise.all([
+    t.request('/api/leads', { method: 'POST', body }),
+    t.request('/api/leads', { method: 'POST', body }),
+  ]);
+
+  assert.deepEqual(responses.map((res) => res.status).sort(), [200, 201]);
+  assert.equal(t.db.prepare('SELECT COUNT(*) AS n FROM leads').get().n, 1);
+  assert.equal(t.db.prepare('SELECT COUNT(*) AS n FROM outbox').get().n, 1);
+  await t.close();
+});
+
+test('different submission IDs create separate leads', async () => {
+  const t = await startTestServer();
+  const first = await t.request('/api/leads', {
+    method: 'POST',
+    body: { name: 'A', email: 'a@mail.example', message: 'Hello', submission_id: 'sub-a' },
+  });
+  const second = await t.request('/api/leads', {
+    method: 'POST',
+    body: { name: 'B', email: 'b@mail.example', message: 'Hello', submission_id: 'sub-b' },
+  });
+
+  assert.equal(first.status, 201);
+  assert.equal(second.status, 201);
+  assert.equal(t.db.prepare('SELECT COUNT(*) AS n FROM leads').get().n, 2);
+  await t.close();
+});
+
 test('admin can list leads', async () => {
   const t = await startTestServer();
   addUser(t.db, { id: 1, role: 'admin', team: 'sales' });

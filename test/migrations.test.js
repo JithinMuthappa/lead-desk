@@ -61,3 +61,50 @@ test('migration 005 backfills legacy note content without overwriting existing c
     rmSync(tempDir, { recursive: true, force: true });
   }
 });
+
+test('migration 006 preserves existing leads and protects submission IDs', () => {
+  const migrationDir = join(import.meta.dirname, '..', 'server', 'migrations');
+  const tempDir = mkdtempSync(join(tmpdir(), 'lead-desk-migrations-006-'));
+
+  try {
+    for (const file of readdirSync(migrationDir).filter((name) => name !== '006_unique_lead_submissions.sql')) {
+      copyFileSync(join(migrationDir, file), join(tempDir, file));
+    }
+
+    const db = openDb(':memory:');
+    migrate(db, tempDir);
+
+    db.prepare(
+      'INSERT INTO leads (name, email, message, submission_id) VALUES (?, ?, ?, ?)',
+    ).run('First', 'first@example.com', 'Message', 'duplicate-id');
+    db.prepare(
+      'INSERT INTO leads (name, email, message, submission_id) VALUES (?, ?, ?, ?)',
+    ).run('Second', 'second@example.com', 'Message', 'duplicate-id');
+
+    copyFileSync(
+      join(migrationDir, '006_unique_lead_submissions.sql'),
+      join(tempDir, '006_unique_lead_submissions.sql'),
+    );
+
+    const firstRun = migrate(db, tempDir);
+    assert.equal(firstRun.includes('006_unique_lead_submissions.sql'), true);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM leads').get().n, 2);
+
+    const ids = db.prepare(
+      'SELECT submission_id FROM leads ORDER BY id',
+    ).all().map((row) => row.submission_id);
+    assert.equal(ids[0], 'duplicate-id');
+    assert.notEqual(ids[1], 'duplicate-id');
+
+    assert.throws(() => {
+      db.prepare(
+        'INSERT INTO leads (name, email, message, submission_id) VALUES (?, ?, ?, ?)',
+      ).run('Duplicate', 'duplicate@example.com', 'Message', 'duplicate-id');
+    });
+
+    assert.equal(migrate(db, tempDir).length, 0);
+    db.close();
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});

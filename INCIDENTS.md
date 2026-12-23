@@ -1,5 +1,17 @@
 # Incident Report
 
+## Bug 6 - Duplicate Enquiry Submissions
+
+**Problem:** Multiple submissions of the same enquiry could create duplicate leads and acknowledgement emails.
+
+**Root Cause:** The backend did not enforce uniqueness of submission IDs, and the frontend allowed repeated submissions while a request was processing.
+
+**Resolution:** Added database-level unique indexing, backend idempotency checks and frontend submission locking. Historical duplicate records are preserved and assigned distinct internal submission IDs.
+
+**Verification:** Added regression tests for repeated submissions, concurrent submissions, distinct submission IDs and migration safety.
+
+**Status:** Fixed and verified.
+
 ## Bug 5 - Empty Notes After Migration
 
 **Problem:** Existing notes were not displayed after the notes content migration.
