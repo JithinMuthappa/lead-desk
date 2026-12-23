@@ -1,5 +1,17 @@
 # Incident Report
 
+## Bug 5 - Empty Notes After Migration
+
+**Problem:** Existing notes were not displayed after the notes content migration.
+
+**Root Cause:** Migration 003 used an incorrect NULL condition when copying existing note data from the `body` column to the new `content` column. The seed script also inserted notes without populating the new column.
+
+**Resolution:** Added migration 005 to backfill missing content from the existing `body` column without overwriting populated content. Updated the seed script to populate both columns for newly generated notes.
+
+**Verification:** Added a regression test covering legacy note backfill, preservation of existing content, and migration idempotency.
+
+**Status:** Fixed and tested.
+
 ## Bug 3 - Slow Leads List
 
 **Problem:** The leads listing endpoint performed additional owner and note-count queries for every lead.
