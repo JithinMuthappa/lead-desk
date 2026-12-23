@@ -11,3 +11,15 @@
 **Verification:** Added a regression test that verifies owner and note metadata and bounds database `prepare` calls to two: one for the current user lookup and one for the combined leads query.
 
 **Status:** Fixed and tested.
+
+## Bug 4 - Cross-Team Lead Visibility
+
+**Problem:** Managers could access leads belonging to other teams. Individual lead details and note creation endpoints also lacked consistent authorization checks.
+
+**Root Cause:** The `leadScope()` function returned unrestricted access for managers. Individual lead and note routes queried records using only the lead ID without checking the user's permissions.
+
+**Resolution:** Updated role-based access rules so admins retain global access, managers are restricted to their own team, and members can access only assigned or unassigned leads in their team. Applied the same authorization scope to individual lead retrieval and note creation.
+
+**Verification:** Added a regression test covering admin, manager, and member access, cross-team detail access, member ownership restrictions, and unauthorized note creation.
+
+**Status:** Fixed and tested.

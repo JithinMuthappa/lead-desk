@@ -94,29 +94,56 @@ export function createApp({ db, mailer = createMailer(db), clock = () => new Dat
   });
 
   app.get('/api/leads/:id', requireUser, (req, res) => {
-    const lead = db.prepare('SELECT * FROM leads WHERE id = ?').get(Number(req.params.id));
-    if (!lead) return res.status(404).json({ error: 'Lead not found' });
+    const scope = leadScope(req.user);
+    const lead = db.prepare(`
+      SELECT *
+      FROM leads
+      WHERE leads.id = ?
+        AND (${scope.where})
+    `).get(Number(req.params.id), ...scope.params);
 
-    const notes = db
-      .prepare(
-        `SELECT notes.id, notes.content AS text, notes.created_at, users.name AS author
-         FROM notes JOIN users ON users.id = notes.author_id
-         WHERE notes.lead_id = ? ORDER BY notes.created_at`,
-      )
-      .all(lead.id);
+    if (!lead) {
+      return res.status(404).json({ error: 'Lead not found' });
+    }
+
+    const notes = db.prepare(`
+      SELECT
+        notes.id,
+        notes.content AS text,
+        notes.created_at,
+        users.name AS author
+      FROM notes
+      JOIN users ON users.id = notes.author_id
+      WHERE notes.lead_id = ?
+      ORDER BY notes.created_at
+    `).all(lead.id);
 
     res.json({ ...lead, notes });
   });
 
   app.post('/api/leads/:id/notes', requireUser, (req, res) => {
     const text = req.body?.text?.trim();
-    if (!text) return res.status(400).json({ error: 'Note text is required' });
-    const lead = db.prepare('SELECT id FROM leads WHERE id = ?').get(Number(req.params.id));
-    if (!lead) return res.status(404).json({ error: 'Lead not found' });
+    if (!text) {
+      return res.status(400).json({ error: 'Note text is required' });
+    }
 
-    const result = db
-      .prepare('INSERT INTO notes (lead_id, author_id, body, content) VALUES (?, ?, ?, ?)')
-      .run(lead.id, req.user.id, text, text);
+    const scope = leadScope(req.user);
+    const lead = db.prepare(`
+      SELECT leads.id
+      FROM leads
+      WHERE leads.id = ?
+        AND (${scope.where})
+    `).get(Number(req.params.id), ...scope.params);
+
+    if (!lead) {
+      return res.status(404).json({ error: 'Lead not found' });
+    }
+
+    const result = db.prepare(`
+      INSERT INTO notes (lead_id, author_id, body, content)
+      VALUES (?, ?, ?, ?)
+    `).run(lead.id, req.user.id, text, text);
+
     res.status(201).json({ id: Number(result.lastInsertRowid) });
   });
 
